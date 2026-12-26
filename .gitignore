@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Compiled JavaScript output
+dist/
+
+# Secret settings (never push to GitHub!)
+.env
+*.env.local
+
+# Logs & Windows junk files
+*.log
+Thumbs.db
+.DS_Store

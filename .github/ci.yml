@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shopuser
+          POSTGRES_PASSWORD: shoppass
+          POSTGRES_DB: shopdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shopuser -d shopdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://shopuser:shoppass@127.0.0.1:5432/shopdb
+      API_KEY: test-ci-api-key-123456
+      PORT: 3000
+      HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install API dependencies
+        working-directory: api
+        run: npm ci
+      - name: Typecheck API
+        working-directory: api
+        run: npm run typecheck
+      - name: Build API
+        working-directory: api
+        run: npm run build
+      - name: Run database migrations
+        working-directory: api
+        run: npx drizzle-kit migrate
+      - name: Run API tests
+        working-directory: api
+        run: npm test
+
+  mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - name: Install MCP dependencies
+        working-directory: mcp
+        run: npm ci
+      - name: Typecheck MCP
+        working-directory: mcp
+        run: npm run typecheck
+      - name: Build MCP
+        working-directory: mcp
+        run: npm run build
+      - name: Run MCP tests
+        working-directory: mcp
+        run: npm test

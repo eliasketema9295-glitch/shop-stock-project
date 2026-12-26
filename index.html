@@ -1,0 +1,3860 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shop Stock & Sales — REST API + MCP Server</title>
+    <meta
+      name="description"
+      content="A small-shop inventory and sales system with a Fastify REST API, Drizzle ORM + PostgreSQL, and an MCP server for Claude Desktop. Built by Elias Ketema and Dawit Sisay (Doxa Labs)."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #05070d;
+        --bg-elev: #090d17;
+        --surface: #0c111e;
+        --surface-2: #101727;
+        --surface-3: #161f33;
+        --border: rgba(255, 255, 255, 0.075);
+        --border-strong: rgba(255, 255, 255, 0.15);
+        --text: #eef2f9;
+        --muted: #94a0b8;
+        --dim: #64708a;
+
+        --teal: #2dd4bf;
+        --teal-2: #14b8a6;
+        --teal-soft: rgba(45, 212, 191, 0.1);
+        --teal-border: rgba(45, 212, 191, 0.28);
+
+        --amber: #fbbf24;
+        --amber-soft: rgba(251, 191, 36, 0.1);
+        --amber-border: rgba(251, 191, 36, 0.28);
+
+        --blue: #60a5fa;
+        --blue-soft: rgba(96, 165, 250, 0.1);
+
+        --green: #34d399;
+        --green-soft: rgba(52, 211, 153, 0.1);
+
+        --red: #f87171;
+        --red-soft: rgba(248, 113, 113, 0.1);
+
+        --font: "Inter", system-ui, -apple-system, sans-serif;
+        --display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+        --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+        --radius: 14px;
+        --radius-lg: 20px;
+        --container: 1180px;
+        --shadow: 0 28px 70px -28px rgba(0, 0, 0, 0.85);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button {
+        font-family: inherit;
+        color: inherit;
+        background: none;
+        border: none;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 2px;
+        border-radius: 8px;
+      }
+      ::selection {
+        background: rgba(45, 212, 191, 0.22);
+        color: var(--teal);
+      }
+      code {
+        font-family: var(--mono);
+      }
+
+      /* Scroll Progress Bar */
+      .scroll-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 2px;
+        width: 0%;
+        z-index: 120;
+        background: linear-gradient(90deg, var(--teal), #5eead4, var(--amber));
+        box-shadow: 0 0 12px rgba(45, 212, 191, 0.6);
+        pointer-events: none;
+        transition: width 0.06s linear;
+      }
+
+      /* Ambient Backdrop */
+      .backdrop {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+        overflow: hidden;
+      }
+      .spotlight-top {
+        position: absolute;
+        top: -260px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 1150px;
+        height: 640px;
+        background:
+          radial-gradient(
+            ellipse 55% 60% at 32% 45%,
+            rgba(45, 212, 191, 0.14),
+            transparent 70%
+          ),
+          radial-gradient(
+            ellipse 45% 55% at 72% 40%,
+            rgba(251, 191, 36, 0.09),
+            transparent 70%
+          );
+        filter: blur(42px);
+        animation: ambientDrift 16s ease-in-out infinite alternate;
+      }
+      @keyframes ambientDrift {
+        0% {
+          transform: translateX(-52%) translateY(0) scale(1);
+        }
+        100% {
+          transform: translateX(-48%) translateY(22px) scale(1.05);
+        }
+      }
+      .tech-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.025) 1px,
+            transparent 1px
+          );
+        background-size: 56px 56px;
+        mask-image: radial-gradient(
+          ellipse 85% 65% at 50% 0%,
+          #000 30%,
+          transparent 100%
+        );
+      }
+
+      /* Navigation */
+      .nav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 100;
+        padding: 14px 0;
+        border-bottom: 1px solid transparent;
+        transition:
+          background 0.25s ease,
+          border-color 0.25s ease,
+          backdrop-filter 0.25s ease,
+          padding 0.25s ease;
+      }
+      .nav.scrolled {
+        padding: 11px 0;
+        background: rgba(5, 7, 13, 0.84);
+        backdrop-filter: blur(16px) saturate(150%);
+        -webkit-backdrop-filter: blur(16px) saturate(150%);
+        border-bottom-color: var(--border);
+      }
+      .nav-inner {
+        max-width: var(--container);
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .brand-mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, var(--teal), var(--teal-2));
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        box-shadow: 0 6px 20px -4px rgba(45, 212, 191, 0.45);
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .brand:hover .brand-mark {
+        transform: rotate(-6deg) scale(1.06);
+      }
+      .brand-mark svg {
+        width: 17px;
+        height: 17px;
+        color: #031815;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        margin-left: auto;
+      }
+      .nav-links a {
+        padding: 7px 12px;
+        border-radius: 8px;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--muted);
+        transition:
+          color 0.2s,
+          background 0.2s;
+      }
+      .nav-links a:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.045);
+      }
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 500;
+        background: var(--green-soft);
+        border: 1px solid rgba(52, 211, 153, 0.3);
+        color: var(--green);
+        white-space: nowrap;
+      }
+      .pulse-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        position: relative;
+      }
+      .pulse-dot::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 50%;
+        border: 1px solid currentColor;
+        opacity: 0;
+        animation: ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+      }
+      @keyframes ping {
+        0% {
+          transform: scale(0.8);
+          opacity: 0.7;
+        }
+        80%,
+        100% {
+          transform: scale(2.1);
+          opacity: 0;
+        }
+      }
+      .nav-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 14px;
+        border-radius: 9px;
+        font-size: 13.5px;
+        font-weight: 600;
+        background: var(--text);
+        color: var(--bg);
+        transition:
+          transform 0.18s,
+          box-shadow 0.18s;
+        white-space: nowrap;
+      }
+      .nav-cta:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 24px -8px rgba(255, 255, 255, 0.28);
+      }
+      .nav-cta:active {
+        transform: translateY(0) scale(0.98);
+      }
+      .nav-cta svg {
+        width: 15px;
+        height: 15px;
+      }
+      .menu-toggle {
+        display: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        align-items: center;
+        justify-content: center;
+        color: var(--text);
+      }
+      .menu-toggle svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .mobile-drawer {
+        display: none;
+        position: fixed;
+        top: 63px;
+        left: 16px;
+        right: 16px;
+        z-index: 99;
+        background: var(--surface-2);
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
+        padding: 14px;
+        box-shadow: var(--shadow);
+        flex-direction: column;
+        gap: 4px;
+        animation: drawerIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes drawerIn {
+        from {
+          opacity: 0;
+          transform: translateY(-8px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .mobile-drawer.open {
+        display: flex;
+      }
+      .mobile-drawer a {
+        padding: 10px 14px;
+        border-radius: 9px;
+        font-size: 14.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .mobile-drawer a:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text);
+      }
+
+      /* Shared Layout */
+      .container {
+        max-width: var(--container);
+        margin: 0 auto;
+        padding: 0 24px;
+        position: relative;
+        z-index: 2;
+      }
+      .section {
+        padding: 96px 0;
+        position: relative;
+        z-index: 2;
+      }
+      .section-head {
+        max-width: 710px;
+        margin-bottom: 48px;
+      }
+      .section-head.center {
+        text-align: center;
+        margin: 0 auto 48px;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--teal);
+        margin-bottom: 16px;
+      }
+      .eyebrow::before {
+        content: "";
+        width: 18px;
+        height: 1px;
+        background: var(--teal);
+        opacity: 0.7;
+      }
+      .section-head.center .eyebrow::after {
+        content: "";
+        width: 18px;
+        height: 1px;
+        background: var(--teal);
+        opacity: 0.7;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+      }
+      h2 {
+        font-size: clamp(1.85rem, 3.5vw, 2.7rem);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.13;
+        margin-bottom: 14px;
+      }
+      h2 .accent {
+        color: var(--teal);
+      }
+      .lede {
+        font-size: 1.05rem;
+        color: var(--muted);
+        line-height: 1.65;
+      }
+
+      .reveal {
+        opacity: 0;
+        transform: translateY(22px);
+        transition:
+          opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .reveal.in {
+        opacity: 1;
+        transform: none;
+      }
+      .stagger > * {
+        opacity: 0;
+        transform: translateY(18px);
+        transition:
+          opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 0.25s,
+          box-shadow 0.25s;
+        transition-delay: var(--stagger-delay, 0ms);
+      }
+      .stagger.in > * {
+        opacity: 1;
+        transform: none;
+      }
+
+      .spot-card {
+        position: relative;
+        overflow: hidden;
+      }
+      .spot-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background: radial-gradient(
+          360px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(45, 212, 191, 0.11),
+          transparent 65%
+        );
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        z-index: 0;
+      }
+      .spot-card.write::before {
+        background: radial-gradient(
+          360px circle at var(--mx, 50%) var(--my, 50%),
+          rgba(251, 191, 36, 0.11),
+          transparent 65%
+        );
+      }
+      .spot-card:hover::before {
+        opacity: 1;
+      }
+      .spot-card > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* Hero */
+      .hero {
+        padding: 138px 0 84px;
+        position: relative;
+        z-index: 2;
+      }
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.05fr 1fr;
+        gap: 52px;
+        align-items: center;
+      }
+      .hero-anim {
+        opacity: 0;
+        animation: heroIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .hero-anim-1 {
+        animation-delay: 60ms;
+      }
+      .hero-anim-2 {
+        animation-delay: 140ms;
+      }
+      .hero-anim-3 {
+        animation-delay: 220ms;
+      }
+      .hero-anim-4 {
+        animation-delay: 300ms;
+      }
+      .hero-anim-5 {
+        animation-delay: 380ms;
+      }
+      .hero-anim-card {
+        opacity: 0;
+        animation: heroCardIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) 240ms forwards;
+      }
+      @keyframes heroIn {
+        from {
+          opacity: 0;
+          transform: translateY(16px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes heroCardIn {
+        from {
+          opacity: 0;
+          transform: translateY(22px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border-strong);
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--muted);
+        margin-bottom: 24px;
+      }
+      .hero-badge .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--teal);
+        box-shadow: 0 0 12px var(--teal);
+      }
+      h1 {
+        font-size: clamp(2.6rem, 5.3vw, 4.35rem);
+        font-weight: 800;
+        line-height: 1.03;
+        letter-spacing: -0.04em;
+        margin-bottom: 22px;
+      }
+      h1 .grad {
+        background: linear-gradient(
+          120deg,
+          var(--teal) 0%,
+          #7efce8 35%,
+          var(--amber) 70%,
+          var(--teal) 100%
+        );
+        background-size: 220% auto;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: gradFlow 7s ease-in-out infinite;
+      }
+      @keyframes gradFlow {
+        0%,
+        100% {
+          background-position: 0% 50%;
+        }
+        50% {
+          background-position: 100% 50%;
+        }
+      }
+
+      .hero .lede {
+        font-size: 1.12rem;
+        margin-bottom: 32px;
+        max-width: 540px;
+      }
+      .hero-ctas {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 28px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        position: relative;
+        overflow: hidden;
+        padding: 12px 20px;
+        border-radius: 11px;
+        font-size: 14.5px;
+        font-weight: 600;
+        border: 1px solid transparent;
+        transition:
+          transform 0.18s,
+          box-shadow 0.18s,
+          background 0.18s,
+          border-color 0.18s;
+      }
+      .btn:active {
+        transform: translateY(0) scale(0.98);
+      }
+      .btn svg {
+        width: 16px;
+        height: 16px;
+        transition: transform 0.2s;
+      }
+      .btn-primary {
+        background: var(--teal);
+        color: #031815;
+        box-shadow: 0 10px 30px -10px rgba(45, 212, 191, 0.65);
+      }
+      .btn-primary::after {
+        content: "";
+        position: absolute;
+        top: -50%;
+        left: -60%;
+        width: 40%;
+        height: 200%;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(255, 255, 255, 0.38),
+          transparent
+        );
+        transform: rotate(25deg);
+        transition: left 0.55s ease;
+      }
+      .btn-primary:hover::after {
+        left: 130%;
+      }
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 14px 36px -8px rgba(45, 212, 191, 0.78);
+      }
+      .btn-primary:hover svg {
+        transform: translateX(3px);
+      }
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.035);
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+      .btn-ghost:hover {
+        background: rgba(255, 255, 255, 0.075);
+      }
+      .hero-meta {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .hero-meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .hero-meta svg {
+        width: 14px;
+        height: 14px;
+        color: var(--teal);
+      }
+
+      /* Hero Terminal Card */
+      .hero-panel {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        position: relative;
+      }
+      .hero-panel::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: -40%;
+        width: 45%;
+        height: 1px;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          var(--teal),
+          var(--amber),
+          transparent
+        );
+        animation: borderSweep 5s ease-in-out infinite;
+        z-index: 2;
+      }
+      @keyframes borderSweep {
+        0% {
+          left: -45%;
+          opacity: 0;
+        }
+        20% {
+          opacity: 1;
+        }
+        80% {
+          opacity: 1;
+        }
+        100% {
+          left: 105%;
+          opacity: 0;
+        }
+      }
+      .hero-panel::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: var(--radius-lg);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+      .hp-top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+      }
+      .hp-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #c084fc, #7c3aed);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 13px;
+        color: #fff;
+      }
+      .hp-title {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .hp-sub {
+        font-size: 11px;
+        color: var(--dim);
+        font-family: var(--mono);
+      }
+      .hp-live {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        font-family: var(--mono);
+        color: var(--green);
+      }
+      .hp-body {
+        padding: 18px;
+      }
+      .hp-prompt {
+        font-size: 13.5px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: var(--surface-3);
+        border: 1px solid var(--border);
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .hp-prompt small {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--dim);
+        text-transform: uppercase;
+      }
+      .hp-trace {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        padding: 14px;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.65;
+      }
+      .hp-trace-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--teal);
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px dashed var(--border);
+      }
+      .hp-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 3px 0;
+        color: var(--muted);
+        opacity: 0;
+        animation: rowIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .hp-row:nth-of-type(2) {
+        animation-delay: 520ms;
+      }
+      .hp-row:nth-of-type(3) {
+        animation-delay: 640ms;
+      }
+      .hp-row:nth-of-type(4) {
+        animation-delay: 760ms;
+      }
+      @keyframes rowIn {
+        from {
+          opacity: 0;
+          transform: translateX(-8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .hp-row .sku {
+        color: var(--text);
+      }
+      .hp-badge-low {
+        color: var(--amber);
+        font-weight: 600;
+      }
+      .hp-guards {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+      }
+      .guard-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        border-radius: 7px;
+        font-family: var(--mono);
+        font-size: 11px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        transition:
+          border-color 0.2s,
+          color 0.2s;
+      }
+      .guard-tag:hover {
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+      .guard-tag i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      /* Stats Strip */
+      .stats {
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        background: linear-gradient(
+          180deg,
+          rgba(45, 212, 191, 0.025),
+          transparent
+        );
+      }
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .stat-item {
+        padding: 32px 20px;
+        text-align: center;
+        position: relative;
+      }
+      .stat-item + .stat-item::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 24%;
+        bottom: 24%;
+        width: 1px;
+        background: var(--border);
+      }
+      .stat-num {
+        font-family: var(--display);
+        font-size: 2.2rem;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: var(--text);
+        line-height: 1.1;
+        margin-bottom: 4px;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat-num span {
+        color: var(--teal);
+      }
+      .stat-lbl {
+        font-size: 12px;
+        font-family: var(--mono);
+        color: var(--dim);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      /* Architecture */
+      .arch-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      .trace-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 15px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        background: var(--teal-soft);
+        border: 1px solid var(--teal-border);
+        color: var(--teal);
+        transition:
+          background 0.2s,
+          transform 0.15s,
+          box-shadow 0.2s;
+      }
+      .trace-btn:hover {
+        background: rgba(45, 212, 191, 0.18);
+        transform: translateY(-1px);
+        box-shadow: 0 8px 24px -10px rgba(45, 212, 191, 0.5);
+      }
+      .trace-btn:active {
+        transform: scale(0.97);
+      }
+      .trace-btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .trace-status {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .trace-status b {
+        color: var(--teal);
+        font-weight: 600;
+      }
+
+      .arch-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 24px;
+        position: relative;
+      }
+      .arch-card {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 22px 18px;
+        position: relative;
+        overflow: visible;
+        transition:
+          border-color 0.25s,
+          transform 0.25s,
+          box-shadow 0.25s;
+      }
+      .arch-card:hover {
+        border-color: var(--border-strong);
+        transform: translateY(-3px);
+      }
+      .arch-card.active {
+        border-color: var(--teal);
+        transform: translateY(-4px);
+        box-shadow:
+          0 0 0 1px var(--teal-border),
+          0 20px 44px -18px rgba(45, 212, 191, 0.5);
+      }
+
+      @media (min-width: 1025px) {
+        .arch-card:not(:last-child) .arch-connector {
+          position: absolute;
+          top: 50%;
+          right: -25px;
+          width: 25px;
+          height: 2px;
+          background: linear-gradient(
+            90deg,
+            rgba(45, 212, 191, 0.45),
+            rgba(45, 212, 191, 0.15)
+          );
+          transform: translateY(-50%);
+          z-index: 3;
+          pointer-events: none;
+          overflow: hidden;
+        }
+        .arch-card:not(:last-child) .arch-connector i {
+          position: absolute;
+          top: -2px;
+          left: -6px;
+          width: 8px;
+          height: 6px;
+          border-radius: 999px;
+          background: var(--teal);
+          box-shadow: 0 0 8px var(--teal);
+          animation: packetFlow 2.2s linear infinite;
+        }
+        .arch-card:nth-child(2) .arch-connector i {
+          animation-delay: 0.7s;
+        }
+        .arch-card:nth-child(3) .arch-connector i {
+          animation-delay: 1.4s;
+        }
+        .arch-card.active .arch-connector {
+          background: var(--teal);
+        }
+        .arch-card.active .arch-connector i {
+          animation-duration: 0.65s;
+          background: var(--amber);
+          box-shadow: 0 0 10px var(--amber);
+        }
+      }
+      @keyframes packetFlow {
+        0% {
+          left: -8px;
+          opacity: 0;
+        }
+        20% {
+          opacity: 1;
+        }
+        80% {
+          opacity: 1;
+        }
+        100% {
+          left: 26px;
+          opacity: 0;
+        }
+      }
+
+      .arch-step {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .arch-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: var(--teal-soft);
+        color: var(--teal);
+        border: 1px solid var(--teal-border);
+        transition: transform 0.25s ease;
+      }
+      .arch-card:hover .arch-icon,
+      .arch-card.active .arch-icon {
+        transform: scale(1.08);
+      }
+      .arch-card:nth-child(2) .arch-icon {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border-color: rgba(96, 165, 250, 0.28);
+      }
+      .arch-card:nth-child(3) .arch-icon {
+        background: var(--amber-soft);
+        color: var(--amber);
+        border-color: var(--amber-border);
+      }
+      .arch-card:nth-child(4) .arch-icon {
+        background: var(--green-soft);
+        color: var(--green);
+        border-color: rgba(52, 211, 153, 0.28);
+      }
+      .arch-icon svg {
+        width: 18px;
+        height: 18px;
+      }
+      .arch-proto {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .arch-card h3 {
+        font-size: 15.5px;
+        font-weight: 700;
+        margin-bottom: 6px;
+        letter-spacing: -0.01em;
+      }
+      .arch-card p {
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .arch-payload {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--border);
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--dim);
+        transition: color 0.25s;
+      }
+      .arch-card.active .arch-payload {
+        color: var(--teal);
+      }
+
+      .arch-banner {
+        margin-top: 22px;
+        padding: 15px 20px;
+        border-radius: var(--radius);
+        background: var(--teal-soft);
+        border: 1px solid var(--teal-border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        font-size: 13.5px;
+        text-align: center;
+      }
+      .arch-banner svg {
+        width: 18px;
+        height: 18px;
+        color: var(--teal);
+        flex-shrink: 0;
+      }
+      .arch-banner b {
+        color: var(--teal);
+      }
+
+      /* Safety + Sandbox */
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-bottom: 36px;
+      }
+      .step-card {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+        transition:
+          border-color 0.25s,
+          transform 0.25s;
+      }
+      .step-card:hover {
+        border-color: var(--border-strong);
+        transform: translateY(-2px);
+      }
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 700;
+        margin-bottom: 14px;
+        background: var(--teal-soft);
+        color: var(--teal);
+        border: 1px solid var(--teal-border);
+      }
+      .step-card:nth-child(2) .step-num {
+        background: var(--amber-soft);
+        color: var(--amber);
+        border-color: var(--amber-border);
+      }
+      .step-card:nth-child(3) .step-num {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border-color: rgba(96, 165, 250, 0.28);
+      }
+      .step-card h3 {
+        font-size: 16px;
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+      .step-card p {
+        font-size: 13.5px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .step-card p b {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .sandbox {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        margin-bottom: 28px;
+      }
+      .sb-header {
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .sb-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .sb-tag {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--teal-soft);
+        color: var(--teal);
+        border: 1px solid var(--teal-border);
+      }
+      .sb-reset {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        padding: 5px 11px;
+        border-radius: 7px;
+        border: 1px solid var(--border-strong);
+        color: var(--muted);
+        transition:
+          color 0.2s,
+          background 0.2s,
+          transform 0.15s;
+      }
+      .sb-reset:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .sb-reset:active {
+        transform: scale(0.96);
+      }
+
+      .sb-body {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+      }
+      .sb-chat {
+        padding: 20px;
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .sb-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .sb-action-btn {
+        padding: 8px 12px;
+        border-radius: 9px;
+        font-size: 12.5px;
+        font-weight: 500;
+        background: var(--surface-3);
+        border: 1px solid var(--border-strong);
+        color: var(--text);
+        transition:
+          border-color 0.18s,
+          background 0.18s,
+          transform 0.12s;
+        text-align: left;
+      }
+      .sb-action-btn:hover {
+        border-color: var(--teal);
+        background: rgba(45, 212, 191, 0.08);
+        transform: translateY(-1px);
+      }
+      .sb-action-btn:active {
+        transform: scale(0.97);
+      }
+      .sb-action-btn.warn:hover {
+        border-color: var(--amber);
+        background: rgba(251, 191, 36, 0.08);
+      }
+      .sb-action-btn.danger:hover {
+        border-color: var(--red);
+        background: rgba(248, 113, 113, 0.08);
+      }
+
+      .sb-feed {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        min-height: 245px;
+        max-height: 315px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        scroll-behavior: smooth;
+      }
+      .sb-msg {
+        font-size: 13px;
+        line-height: 1.55;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        animation: msgPop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes msgPop {
+        from {
+          opacity: 0;
+          transform: translateY(8px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .sb-msg.user {
+        background: var(--surface-3);
+        border-color: var(--border-strong);
+        align-self: flex-end;
+        max-width: 88%;
+      }
+      .sb-msg.tool {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted);
+        background: rgba(45, 212, 191, 0.04);
+        border-color: var(--teal-border);
+      }
+      .sb-msg.tool.write {
+        background: rgba(251, 191, 36, 0.05);
+        border-color: var(--amber-border);
+      }
+      .sb-msg.tool.err {
+        background: rgba(248, 113, 113, 0.06);
+        border-color: rgba(248, 113, 113, 0.3);
+        color: #fca5a5;
+      }
+      .sb-msg-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 5px;
+        font-weight: 600;
+      }
+      .sb-confirm-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .mini-btn {
+        padding: 6px 11px;
+        border-radius: 7px;
+        font-family: var(--font);
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--teal);
+        color: #031815;
+        transition:
+          transform 0.15s,
+          filter 0.15s;
+      }
+      .mini-btn:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+      }
+      .mini-btn:active {
+        transform: scale(0.97);
+      }
+      .mini-btn:disabled {
+        opacity: 0.55;
+        cursor: default;
+        transform: none;
+      }
+
+      .sb-db {
+        padding: 20px;
+        background: rgba(0, 0, 0, 0.2);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .db-label {
+        font-family: var(--mono);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--dim);
+        display: flex;
+        justify-content: space-between;
+      }
+      .db-table {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .db-row {
+        display: grid;
+        grid-template-columns: 76px 1fr auto auto;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 11.5px;
+      }
+      .db-row.flash {
+        animation: rowFlash 0.9s ease;
+      }
+      @keyframes rowFlash {
+        0% {
+          border-color: var(--teal);
+          background: rgba(45, 212, 191, 0.22);
+          transform: scale(1.015);
+        }
+        100% {
+          border-color: var(--border);
+          background: var(--surface);
+          transform: scale(1);
+        }
+      }
+      .db-row .sku {
+        color: var(--teal);
+        font-weight: 600;
+      }
+      .db-row .name {
+        font-family: var(--font);
+        color: var(--text);
+        font-size: 12.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .db-row .price {
+        color: var(--dim);
+      }
+      .db-qty {
+        padding: 2px 7px;
+        border-radius: 5px;
+        font-weight: 600;
+        min-width: 34px;
+        text-align: center;
+        transition:
+          background 0.25s,
+          color 0.25s;
+      }
+      .db-qty.ok {
+        background: var(--green-soft);
+        color: var(--green);
+      }
+      .db-qty.low {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+      .db-qty.out {
+        background: var(--red-soft);
+        color: var(--red);
+      }
+
+      .audit-log {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 10px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--dim);
+        min-height: 84px;
+        max-height: 110px;
+        overflow-y: auto;
+        line-height: 1.6;
+      }
+      .audit-entry {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .audit-entry.fresh {
+        animation: auditSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes auditSlide {
+        from {
+          opacity: 0;
+          transform: translateX(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .audit-entry .neg {
+        color: var(--amber);
+      }
+      .audit-entry .pos {
+        color: var(--green);
+      }
+
+      /* Code Cards */
+      .code-card {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        overflow: hidden;
+        box-shadow: 0 14px 40px -24px rgba(0, 0, 0, 0.8);
+      }
+      .code-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .dots {
+        display: flex;
+        gap: 6px;
+        margin-right: 6px;
+      }
+      .dots span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      .dots span:nth-child(1) {
+        background: #ff5f57;
+      }
+      .dots span:nth-child(2) {
+        background: #febc2e;
+      }
+      .dots span:nth-child(3) {
+        background: #28c840;
+      }
+      .copy-btn {
+        margin-left: auto;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-family: var(--font);
+        font-size: 11.5px;
+        font-weight: 500;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        transition:
+          background 0.15s,
+          color 0.15s,
+          transform 0.12s;
+      }
+      .copy-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--text);
+      }
+      .copy-btn:active {
+        transform: scale(0.95);
+      }
+      .copy-btn.copied {
+        background: var(--green-soft);
+        color: var(--green);
+        border-color: rgba(52, 211, 153, 0.35);
+      }
+      .code-body {
+        padding: 18px 20px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.75;
+        overflow-x: auto;
+        color: var(--muted);
+      }
+      .kw {
+        color: #c084fc;
+      }
+      .fn {
+        color: var(--teal);
+      }
+      .str {
+        color: var(--amber);
+      }
+      .num {
+        color: #f472b6;
+      }
+      .com {
+        color: var(--dim);
+        font-style: italic;
+      }
+      .id {
+        color: var(--text);
+      }
+
+      /* MCP Tools */
+      .filter-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+      }
+      .filter-pill {
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 500;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        transition: all 0.18s;
+      }
+      .filter-pill:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+      }
+      .filter-pill:active {
+        transform: scale(0.96);
+      }
+      .filter-pill.active {
+        background: var(--teal-soft);
+        border-color: var(--teal-border);
+        color: var(--teal);
+      }
+
+      .tools-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .tool-card {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+      }
+      .tool-card:hover {
+        transform: translateY(-3px);
+        border-color: var(--teal-border);
+        box-shadow: 0 18px 40px -24px rgba(45, 212, 191, 0.3);
+      }
+      .tool-card.write {
+        border-color: rgba(251, 191, 36, 0.16);
+      }
+      .tool-card.write:hover {
+        border-color: var(--amber-border);
+        box-shadow: 0 18px 40px -24px rgba(251, 191, 36, 0.3);
+      }
+      .tool-card.bonus {
+        border-color: rgba(96, 165, 250, 0.2);
+      }
+      .tool-card.bonus:hover {
+        border-color: rgba(96, 165, 250, 0.45);
+      }
+      .tool-card.hidden {
+        display: none;
+      }
+      .tool-card.filter-in {
+        animation: cardPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes cardPop {
+        from {
+          opacity: 0;
+          transform: scale(0.97) translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .tool-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      .tool-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        background: var(--teal-soft);
+        color: var(--teal);
+        border: 1px solid var(--teal-border);
+        transition: transform 0.2s;
+      }
+      .tool-card:hover .tool-icon {
+        transform: scale(1.08);
+      }
+      .tool-card.write .tool-icon {
+        background: var(--amber-soft);
+        color: var(--amber);
+        border-color: var(--amber-border);
+      }
+      .tool-card.bonus .tool-icon {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border-color: rgba(96, 165, 250, 0.28);
+      }
+      .tool-icon svg {
+        width: 16px;
+        height: 16px;
+      }
+      .tool-badge {
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--teal-soft);
+        color: var(--teal);
+        border: 1px solid var(--teal-border);
+      }
+      .tool-card.write .tool-badge {
+        background: var(--amber-soft);
+        color: var(--amber);
+        border-color: var(--amber-border);
+      }
+      .tool-card.bonus .tool-badge {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border-color: rgba(96, 165, 250, 0.28);
+      }
+      .tool-name {
+        font-family: var(--mono);
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        margin-bottom: 6px;
+      }
+      .tool-desc {
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.55;
+        margin-bottom: 14px;
+      }
+      .tool-schema {
+        margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px dashed var(--border);
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--dim);
+      }
+
+      /* Interactive REST API */
+      .api-layout {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 20px;
+        align-items: start;
+      }
+      .api-groups {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+      }
+      .api-group {
+        background: linear-gradient(180deg, var(--surface-2), var(--surface));
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+      .api-group-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13.5px;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      .api-group-head span {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        background: var(--teal-soft);
+        color: var(--teal);
+      }
+      .api-group-head svg {
+        width: 13px;
+        height: 13px;
+      }
+      .ep-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 9px;
+        border-radius: 7px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted);
+        text-align: left;
+        transition:
+          background 0.15s,
+          color 0.15s,
+          transform 0.15s;
+      }
+      .ep-btn:hover {
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text);
+        transform: translateX(2px);
+      }
+      .ep-btn.active {
+        background: var(--teal-soft);
+        color: var(--text);
+        outline: 1px solid var(--teal-border);
+      }
+      .method {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+        min-width: 42px;
+        text-align: center;
+      }
+      .m-get {
+        background: var(--blue-soft);
+        color: var(--blue);
+      }
+      .m-post {
+        background: var(--green-soft);
+        color: var(--green);
+      }
+      .m-patch {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .api-inspector {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        overflow: hidden;
+        position: sticky;
+        top: 86px;
+      }
+      .insp-head {
+        padding: 13px 16px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.02);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .insp-path {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      .insp-auth {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--amber);
+        background: var(--amber-soft);
+        padding: 3px 8px;
+        border-radius: 5px;
+      }
+      .insp-body {
+        padding: 16px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        line-height: 1.65;
+        color: var(--muted);
+      }
+      .insp-body.swap {
+        animation: inspSwap 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes inspSwap {
+        from {
+          opacity: 0;
+          transform: translateY(5px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .insp-note {
+        font-family: var(--font);
+        font-size: 13px;
+        color: var(--muted);
+        margin-bottom: 14px;
+        line-height: 1.5;
+      }
+      .insp-block-lbl {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--dim);
+        margin: 10px 0 6px;
+      }
+      .insp-pre {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 12px;
+        overflow-x: auto;
+        color: #cbd5e1;
+      }
+
+      /* Tech Stack & Quickstart */
+      .stack-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 12px;
+      }
+      .stack-chip {
+        padding: 16px 10px;
+        border-radius: var(--radius);
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--text);
+      }
+      .stack-chip:hover {
+        border-color: var(--teal-border);
+        transform: translateY(-3px);
+      }
+      .stack-chip small {
+        display: block;
+        font-family: var(--font);
+        font-size: 11px;
+        color: var(--dim);
+        margin-top: 3px;
+      }
+
+      .qs-wrap {
+        max-width: 820px;
+        margin: 0 auto;
+      }
+
+      /* Team & Footer */
+      .team-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+        max-width: 640px;
+        margin: 0 auto 28px;
+      }
+      .team-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 18px;
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        transition:
+          transform 0.2s,
+          border-color 0.2s;
+      }
+      .team-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--teal-border);
+      }
+      .team-avatar {
+        width: 46px;
+        height: 46px;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        font-family: var(--display);
+        font-size: 16px;
+        font-weight: 800;
+        flex-shrink: 0;
+        background: linear-gradient(135deg, var(--teal), var(--teal-2));
+        color: #031815;
+      }
+      .team-card:nth-child(2) .team-avatar {
+        background: linear-gradient(135deg, var(--amber), #f59e0b);
+        color: #1f1300;
+      }
+      .team-name {
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 2px;
+      }
+      .team-role {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .doxa-credit {
+        max-width: 740px;
+        margin: 0 auto;
+        padding: 22px 24px;
+        border-radius: var(--radius);
+        text-align: center;
+        background: linear-gradient(
+          135deg,
+          rgba(45, 212, 191, 0.06),
+          rgba(251, 191, 36, 0.05)
+        );
+        border: 1px solid var(--border-strong);
+        font-size: 13.5px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+      .doxa-credit b {
+        color: var(--text);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 34px 0;
+        position: relative;
+        z-index: 2;
+      }
+      .footer-inner {
+        max-width: var(--container);
+        margin: 0 auto;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 12.5px;
+        color: var(--dim);
+      }
+      .footer-links {
+        display: flex;
+        gap: 18px;
+        color: var(--muted);
+      }
+      .footer-links a:hover {
+        color: var(--teal);
+      }
+
+      @media (max-width: 1024px) {
+        .hero-grid,
+        .sb-body,
+        .api-layout {
+          grid-template-columns: 1fr;
+        }
+        .sb-chat {
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+        .api-inspector {
+          position: static;
+        }
+        .arch-grid {
+          grid-template-columns: repeat(2, 1fr);
+          gap: 18px;
+        }
+        .arch-connector {
+          display: none;
+        }
+        .tools-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .stack-grid {
+          grid-template-columns: repeat(3, 1fr);
+        }
+      }
+      @media (max-width: 860px) {
+        .nav-links,
+        .status-pill {
+          display: none;
+        }
+        .menu-toggle {
+          display: inline-flex;
+          margin-left: auto;
+        }
+        .steps-grid {
+          grid-template-columns: 1fr;
+        }
+        .stats-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .stat-item:nth-child(3)::before {
+          display: none;
+        }
+      }
+      @media (max-width: 600px) {
+        .section {
+          padding: 72px 0;
+        }
+        .hero {
+          padding: 106px 0 60px;
+        }
+        .arch-grid,
+        .tools-grid,
+        .api-groups,
+        .team-grid {
+          grid-template-columns: 1fr;
+        }
+        .stack-grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .db-row {
+          grid-template-columns: 68px 1fr auto;
+        }
+        .db-row .price {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition-duration: 0.01ms !important;
+        }
+        .reveal,
+        .stagger > *,
+        .hero-anim,
+        .hero-anim-card,
+        .hp-row {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+    <div class="backdrop">
+      <div class="spotlight-top"></div>
+      <div class="tech-grid"></div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="nav" id="nav">
+      <div class="nav-inner">
+        <a href="#" class="brand">
+          <span class="brand-mark">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+              />
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+              <line x1="12" y1="22.08" x2="12" y2="12" />
+            </svg>
+          </span>
+          Shop Stock &amp; Sales
+        </a>
+
+        <div class="nav-links">
+          <a href="#architecture">Architecture</a>
+          <a href="#safety">Safety &amp; Sandbox</a>
+          <a href="#tools">MCP Tools</a>
+          <a href="#api">REST API</a>
+          <a href="#start">Quickstart</a>
+        </div>
+
+        <div class="nav-right">
+          <span class="status-pill"
+            ><span class="pulse-dot"></span>16/16 Tests Passing · Docker
+            Ready</span
+          >
+          <a href="#start" class="nav-cta">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polyline points="4 17 10 11 4 5" />
+              <line x1="12" y1="19" x2="20" y2="19" />
+            </svg>
+            Run Locally
+          </a>
+        </div>
+
+        <button
+          class="menu-toggle"
+          id="menuToggle"
+          aria-label="Toggle navigation"
+          aria-expanded="false"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <div class="mobile-drawer" id="mobileDrawer">
+      <a href="#architecture">Architecture</a>
+      <a href="#safety">Safety &amp; Sandbox</a>
+      <a href="#tools">MCP Tools</a>
+      <a href="#api">REST API</a>
+      <a href="#start">Quickstart</a>
+    </div>
+
+    <!-- Hero -->
+    <header class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="hero-badge hero-anim hero-anim-1">
+              <span class="dot"></span>
+              Doxa Labs · Internship Project · Option 2
+            </div>
+            <h1 class="hero-anim hero-anim-2">
+              Your shop's stock,<br /><span class="grad">speakable.</span>
+            </h1>
+            <p class="lede hero-anim hero-anim-3">
+              A Fastify REST API, Drizzle + PostgreSQL database, and MCP server
+              that let Claude Desktop check stock, run reports, restock shelves,
+              and record sales safely — with hard rules so stock can never go
+              below zero.
+            </p>
+            <div class="hero-ctas hero-anim hero-anim-4">
+              <a href="#sandbox" class="btn btn-primary">
+                Try live sandbox
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
+              </a>
+              <a href="#start" class="btn btn-ghost">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" y1="19" x2="20" y2="19" />
+                </svg>
+                Quickstart
+              </a>
+            </div>
+            <div class="hero-meta hero-anim hero-anim-5">
+              <span
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M9 12l2 2 4-4" />
+                  <circle cx="12" cy="12" r="10" /></svg
+                >MIT licensed</span
+              >
+              <span
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M20 6L9 17l-5-5" /></svg
+                >Fake Faker seed data</span
+              >
+              <span
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <rect x="3" y="11" width="18" height="10" rx="2" />
+                  <circle cx="12" cy="16" r="1" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg
+                >SHA-256 x-api-key auth</span
+              >
+            </div>
+          </div>
+
+          <div class="hero-panel hero-anim-card">
+            <div class="hp-top">
+              <div class="hp-avatar">C</div>
+              <div>
+                <div class="hp-title">Claude Desktop</div>
+                <div class="hp-sub">mcp · shop-stock-v3 (stdio)</div>
+              </div>
+              <span class="hp-live"
+                ><span class="pulse-dot"></span>7 tools + resource +
+                prompt</span
+              >
+            </div>
+            <div class="hp-body">
+              <div class="hp-prompt">
+                <span>"Show me the low stock report."</span>
+                <small>You</small>
+              </div>
+              <div class="hp-trace">
+                <div class="hp-trace-head">
+                  <span>tool · low_stock_report</span>
+                  <span>GET /reports/low-stock → 200 OK</span>
+                </div>
+                <div class="hp-row">
+                  <span class="sku">SKU-1008 · Laundry Soap Bar</span
+                  ><span class="hp-badge-low">2 left (reorder: 10)</span>
+                </div>
+                <div class="hp-row">
+                  <span class="sku">SKU-1005 · Dark Chocolate Bar</span
+                  ><span class="hp-badge-low">3 left (reorder: 5)</span>
+                </div>
+                <div class="hp-row">
+                  <span class="sku">SKU-1003 · Green Tea Box</span
+                  ><span class="hp-badge-low">4 left (reorder: 6)</span>
+                </div>
+              </div>
+              <div class="hp-guards">
+                <span class="guard-tag"
+                  ><i style="background: var(--green)"></i>stock ≥ 0
+                  atomic</span
+                >
+                <span class="guard-tag"
+                  ><i style="background: var(--amber)"></i>preview →
+                  confirm</span
+                >
+                <span class="guard-tag"
+                  ><i style="background: var(--blue)"></i>ETB integer
+                  cents</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Stats -->
+    <div class="stats">
+      <div class="container">
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-item">
+            <div class="stat-num" data-count="7">7</div>
+            <div class="stat-lbl">DB tables</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num" data-count="7">7</div>
+            <div class="stat-lbl">MCP tools</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num" data-count="16">16</div>
+            <div class="stat-lbl">Automated tests</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num" data-count="100" data-suffix="%">
+              100<span>%</span>
+            </div>
+            <div class="stat-lbl">Fake seed data</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Architecture -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">Architecture</div>
+          <h2>
+            Four layers. <span class="accent">One rule:</span> only the REST API
+            touches the database.
+          </h2>
+          <p class="lede">
+            Claude and the MCP server never open a database connection. Every
+            request travels over HTTP with an <code>x-api-key</code> header, so
+            security, Zod validation, and stock rules apply equally to AI and
+            Swagger users.
+          </p>
+        </div>
+
+        <div class="arch-toolbar reveal">
+          <button class="trace-btn" id="traceBtn">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+            Trace a confirmed sale
+          </button>
+          <div class="trace-status" id="traceStatus">
+            Click <b>Trace a confirmed sale</b> to watch a write move across all
+            4 layers.
+          </div>
+        </div>
+
+        <div class="arch-grid stagger" id="archGrid">
+          <div class="arch-card spot-card" data-step="0">
+            <span class="arch-connector" aria-hidden="true"><i></i></span>
+            <div class="arch-step">
+              <div class="arch-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M9 9h6v6H9z" />
+                </svg>
+              </div>
+              <span class="arch-proto">MCP client</span>
+            </div>
+            <h3>Claude Desktop</h3>
+            <p>
+              Turns plain English shop requests into structured MCP tool calls.
+            </p>
+            <div class="arch-payload">record_sale(confirm: true)</div>
+          </div>
+
+          <div class="arch-card spot-card" data-step="1">
+            <span class="arch-connector" aria-hidden="true"><i></i></span>
+            <div class="arch-step">
+              <div class="arch-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+                  />
+                </svg>
+              </div>
+              <span class="arch-proto">stdio · Zod</span>
+            </div>
+            <h3>MCP Server (/mcp)</h3>
+            <p>
+              Validates inputs with Zod and calls the Fastify API via
+              <code>client.ts</code> over HTTP.
+            </p>
+            <div class="arch-payload">POST /sales + x-api-key</div>
+          </div>
+
+          <div class="arch-card spot-card" data-step="2">
+            <span class="arch-connector" aria-hidden="true"><i></i></span>
+            <div class="arch-step">
+              <div class="arch-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <line x1="8" y1="21" x2="16" y2="21" />
+                  <line x1="12" y1="17" x2="12" y2="21" />
+                </svg>
+              </div>
+              <span class="arch-proto">Fastify · /docs</span>
+            </div>
+            <h3>REST API (/api)</h3>
+            <p>
+              Checks SHA-256 API key in <code>auth.ts</code>, computes ETB
+              prices, and opens a transaction.
+            </p>
+            <div class="arch-payload">db.transaction + price lookup</div>
+          </div>
+
+          <div class="arch-card spot-card" data-step="3">
+            <div class="arch-step">
+              <div class="arch-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+                  <path d="M3 12a9 3 0 0 0 18 0" />
+                </svg>
+              </div>
+              <span class="arch-proto">Drizzle · ACID</span>
+            </div>
+            <h3>PostgreSQL 16</h3>
+            <p>
+              Updates stock atomically, writes <code>sales</code> &amp;
+              <code>stock_movements</code>, enforces <code>CHECK ≥ 0</code>.
+            </p>
+            <div class="arch-payload">COMMIT · quantity ≥ 0</div>
+          </div>
+        </div>
+
+        <div class="arch-banner reveal">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span
+            >The MCP server <b>never touches PostgreSQL directly</b>. Every
+            write passes through <code>auth.ts</code>, Zod, and atomic SQL
+            transactions.</span
+          >
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety + Live Sandbox -->
+    <section class="section" id="safety">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">Safety by default</div>
+          <h2>
+            The AI can't sell you
+            <span class="accent">what you don't have.</span>
+          </h2>
+          <p class="lede">
+            Write tools (<code>record_sale</code> and
+            <code>restock_product</code>) default to preview mode first, and our
+            Fastify API enforces stock rules atomically inside PostgreSQL.
+          </p>
+        </div>
+
+        <div class="steps-grid stagger">
+          <div class="step-card spot-card">
+            <div class="step-num">01</div>
+            <h3>Preview (confirm: false)</h3>
+            <p>
+              The tool reads <code>GET /products/:id</code>, calculates official
+              <b>ETB cent</b> prices from the database, checks stock
+              availability, and shows projected stock. <b>Nothing is saved.</b>
+            </p>
+          </div>
+          <div class="step-card spot-card">
+            <div class="step-num">02</div>
+            <h3>Confirm (confirm: true)</h3>
+            <p>
+              Only after the user approves, Claude calls the tool again with
+              <b>confirm: true</b>, sending <code>POST /sales</code> or
+              <code>POST /stock/movements</code> to the API.
+            </p>
+          </div>
+          <div class="step-card spot-card">
+            <div class="step-num">03</div>
+            <h3>Atomic Guard (409 Conflict)</h3>
+            <p>
+              Inside <code>db.transaction</code>, PostgreSQL runs
+              <code>WHERE quantity &gt;= requested</code>. If stock is too low,
+              <b>nothing is written</b> and the API returns <b>409 Conflict</b>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Live Interactive Sandbox -->
+        <div class="sandbox reveal" id="sandbox">
+          <div class="sb-header">
+            <div class="sb-title">
+              <span>Interactive Shop + MCP Sandbox</span>
+              <span class="sb-tag">matches our real seeded data</span>
+            </div>
+            <button class="sb-reset" id="sbReset">Reset state</button>
+          </div>
+
+          <div class="sb-body">
+            <div class="sb-chat">
+              <div class="sb-actions">
+                <button class="sb-action-btn" data-action="low">
+                  Run low_stock_report
+                </button>
+                <button class="sb-action-btn warn" data-action="sell">
+                  Sell 2× Coffee Beans + 1× Chocolate
+                </button>
+                <button class="sb-action-btn danger" data-action="oversell">
+                  Try selling 10× Green Tea (only 4 left)
+                </button>
+                <button class="sb-action-btn warn" data-action="restock">
+                  Restock +10 Laundry Soap
+                </button>
+              </div>
+              <div class="sb-feed" id="sbFeed">
+                <div class="sb-msg">
+                  Click any action above to simulate how
+                  <b>Claude + MCP + Fastify + PostgreSQL</b> handle previews,
+                  confirmations, audit logs, and negative-stock blocking.
+                </div>
+              </div>
+            </div>
+
+            <div class="sb-db">
+              <div class="db-label">
+                <span>PostgreSQL · products</span
+                ><span>CHECK (quantity &gt;= 0)</span>
+              </div>
+              <div class="db-table" id="dbTable"></div>
+
+              <div class="db-label">
+                <span>stock_movements (audit log)</span><span>append-only</span>
+              </div>
+              <div class="audit-log" id="auditLog">
+                <div style="color: var(--dim)">
+                  No new movements yet. Confirm a sale or restock!
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real Drizzle Atomic Decrement -->
+        <div class="code-card reveal">
+          <div class="code-head">
+            <span class="dots"><span></span><span></span><span></span></span>
+            <span
+              >api/src/routes/sales.ts · atomic stock update inside
+              db.transaction</span
+            >
+            <button class="copy-btn" data-copy="atomicCode">Copy</button>
+          </div>
+          <div class="code-body">
+            <pre
+              id="atomicCode"
+              style="margin: 0"
+            ><span class="com">// Atomic conditional update: ONLY subtracts if quantity >= requested</span>
+<span class="kw">const</span> [updated] = <span class="kw">await</span> tx
+  .<span class="fn">update</span>(products)
+  .<span class="fn">set</span>({
+    quantity: sql<span class="str">`</span><span class="id">${products.quantity}</span> - <span class="id">${line.quantity}</span><span class="str">`</span>,
+    updatedAt: <span class="kw">new</span> Date(),
+  })
+  .<span class="fn">where</span>(<span class="fn">and</span>(
+    <span class="fn">eq</span>(products.id, line.productId),
+    <span class="fn">gte</span>(products.quantity, line.quantity)
+  ))
+  .<span class="fn">returning</span>({ quantity: products.quantity });
+
+<span class="kw">if</span> (!updated) {
+  <span class="kw">throw new</span> <span class="fn">ApiHttpError</span>(<span class="num">409</span>, <span class="str">"Conflict"</span>, <span class="str">`Insufficient stock for "${product.name}"`</span>);
+}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MCP Tools -->
+    <section class="section" id="tools">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">MCP Server (/mcp)</div>
+          <h2>
+            Seven tools,
+            <span class="accent">one resource, and one prompt.</span>
+          </h2>
+          <p class="lede">
+            Registered in <code>mcp/src/tools/shopTools.ts</code> with strict
+            Zod schemas. Every tool calls our Fastify REST API over HTTP via
+            <code>client.ts</code> and logs safely to <code>stderr</code>.
+          </p>
+        </div>
+
+        <div class="filter-bar reveal">
+          <button class="filter-pill active" data-filter="all">All (9)</button>
+          <button class="filter-pill" data-filter="read">
+            Read-only Tools (5)
+          </button>
+          <button class="filter-pill" data-filter="write">
+            Write Tools (2)
+          </button>
+          <button class="filter-pill" data-filter="bonus">
+            Resource &amp; Prompt (2)
+          </button>
+        </div>
+
+        <div class="tools-grid stagger" id="toolsGrid">
+          <div class="tool-card spot-card" data-kind="read">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              </div>
+              <span class="tool-badge">read</span>
+            </div>
+            <div class="tool-name">ping</div>
+            <p class="tool-desc">
+              Health check verifying that the
+              <code>shop-stock-project (v3)</code> MCP server is alive and
+              echoing parameters.
+            </p>
+            <div class="tool-schema">input: { message?: string }</div>
+          </div>
+
+          <div class="tool-card spot-card" data-kind="read">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </div>
+              <span class="tool-badge">read</span>
+            </div>
+            <div class="tool-name">check_stock</div>
+            <p class="tool-desc">
+              Search products by name or SKU, or filter low-stock items,
+              returning quantities and ETB prices.
+            </p>
+            <div class="tool-schema">
+              input: { search?: string, lowStockOnly?: boolean }
+            </div>
+          </div>
+
+          <div class="tool-card spot-card" data-kind="read">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+                  />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+              </div>
+              <span class="tool-badge">read</span>
+            </div>
+            <div class="tool-name">low_stock_report</div>
+            <p class="tool-desc">
+              Lists active products at or below their <code>reorderLevel</code>,
+              shortfall counts, and supplier phone numbers.
+            </p>
+            <div class="tool-schema">
+              input: {} · calls GET /reports/low-stock
+            </div>
+          </div>
+
+          <div class="tool-card spot-card" data-kind="read">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <line x1="18" y1="20" x2="18" y2="10" />
+                  <line x1="12" y1="20" x2="12" y2="4" />
+                  <line x1="6" y1="20" x2="6" y2="14" />
+                </svg>
+              </div>
+              <span class="tool-badge">read</span>
+            </div>
+            <div class="tool-name">sales_summary</div>
+            <p class="tool-desc">
+              Total sales count, units sold, ETB revenue, and daily breakdown
+              over the last 1–365 days.
+            </p>
+            <div class="tool-schema">input: { days?: number (default 30) }</div>
+          </div>
+
+          <div class="tool-card spot-card" data-kind="read">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                  <polyline points="17 6 23 6 23 12" />
+                </svg>
+              </div>
+              <span class="tool-badge">read</span>
+            </div>
+            <div class="tool-name">top_selling_products</div>
+            <p class="tool-desc">
+              Ranks best-selling SKUs by total units sold and revenue in ETB
+              over a chosen day window.
+            </p>
+            <div class="tool-schema">
+              input: { limit?: number, days?: number }
+            </div>
+          </div>
+
+          <div class="tool-card spot-card write" data-kind="write">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"
+                  />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+              </div>
+              <span class="tool-badge">writes</span>
+            </div>
+            <div class="tool-name">restock_product</div>
+            <p class="tool-desc">
+              Previews projected stock first; saves a
+              <code>movementType="in"</code> row via
+              <code>POST /stock/movements</code> only when
+              <code>confirm=true</code>.
+            </p>
+            <div class="tool-schema">
+              input: { productId, quantity &gt; 0, reason?, confirm }
+            </div>
+          </div>
+
+          <div class="tool-card spot-card write" data-kind="write">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <circle cx="9" cy="21" r="1" />
+                  <circle cx="20" cy="21" r="1" />
+                  <path
+                    d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"
+                  />
+                </svg>
+              </div>
+              <span class="tool-badge">writes</span>
+            </div>
+            <div class="tool-name">record_sale</div>
+            <p class="tool-desc">
+              Previews ETB receipt &amp; stock check when
+              <code>confirm=false</code>; saves atomically via
+              <code>POST /sales</code> when <code>confirm=true</code>.
+            </p>
+            <div class="tool-schema">input: { items[], notes?, confirm }</div>
+          </div>
+
+          <div class="tool-card spot-card bonus" data-kind="bonus">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                  />
+                  <polyline points="14 2 14 8 20 8" />
+                </svg>
+              </div>
+              <span class="tool-badge">resource</span>
+            </div>
+            <div class="tool-name">shop://inventory/low-stock</div>
+            <p class="tool-desc">
+              Read-only MCP resource returning a live JSON snapshot of low-stock
+              items from <code>/reports/low-stock</code>.
+            </p>
+            <div class="tool-schema">mimeType: application/json</div>
+          </div>
+
+          <div class="tool-card spot-card bonus" data-kind="bonus">
+            <div class="tool-top">
+              <div class="tool-icon">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                  />
+                </svg>
+              </div>
+              <span class="tool-badge">prompt</span>
+            </div>
+            <div class="tool-name">end_of_day_report</div>
+            <p class="tool-desc">
+              Ready-made MCP prompt guiding Claude to run sales summary, top
+              sellers, and low-stock alerts together.
+            </p>
+            <div class="tool-schema">workflow: owner daily summary</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REST API Inspector -->
+    <section class="section" id="api">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="eyebrow">REST API (/api)</div>
+          <h2>
+            Six clean route modules,
+            <span class="accent">Swagger at /docs.</span>
+          </h2>
+          <p class="lede">
+            Every protected route passes through
+            <code>middleware/auth.ts</code> (SHA-256
+            <code>x-api-key</code> check → <code>401</code> if missing/wrong).
+            Click any endpoint below to inspect its real request and response.
+          </p>
+        </div>
+
+        <div class="api-layout reveal">
+          <div class="api-groups stagger" id="apiGroups">
+            <div class="api-group spot-card">
+              <div class="api-group-head">
+                <span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="M20 7l-8-4-8 4 8 4 8-4z" />
+                    <path d="M4 7v10l8 4 8-4V7" /></svg></span
+                >Catalog &amp; Products
+              </div>
+              <button class="ep-btn" data-ep="GET /products">
+                <span class="method m-get">GET</span>/products
+              </button>
+              <button class="ep-btn" data-ep="GET /products/:id">
+                <span class="method m-get">GET</span>/products/:id
+              </button>
+              <button class="ep-btn" data-ep="POST /products">
+                <span class="method m-post">POST</span>/products
+              </button>
+              <button class="ep-btn" data-ep="PATCH /products/:id">
+                <span class="method m-patch">PATCH</span>/products/:id
+              </button>
+              <button class="ep-btn" data-ep="GET /categories">
+                <span class="method m-get">GET</span>/categories
+              </button>
+              <button class="ep-btn" data-ep="POST /categories">
+                <span class="method m-post">POST</span>/categories
+              </button>
+              <button class="ep-btn" data-ep="GET /suppliers">
+                <span class="method m-get">GET</span>/suppliers
+              </button>
+              <button class="ep-btn" data-ep="POST /suppliers">
+                <span class="method m-post">POST</span>/suppliers
+              </button>
+              <button class="ep-btn" data-ep="PATCH /suppliers/:id">
+                <span class="method m-patch">PATCH</span>/suppliers/:id
+              </button>
+            </div>
+
+            <div class="api-group spot-card">
+              <div class="api-group-head">
+                <span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <circle cx="9" cy="21" r="1" />
+                    <circle cx="20" cy="21" r="1" />
+                    <path
+                      d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"
+                    /></svg></span
+                >Sales &amp; Stock
+              </div>
+              <button class="ep-btn active" data-ep="POST /sales">
+                <span class="method m-post">POST</span>/sales
+              </button>
+              <button class="ep-btn" data-ep="GET /sales">
+                <span class="method m-get">GET</span>/sales
+              </button>
+              <button class="ep-btn" data-ep="GET /sales/:id">
+                <span class="method m-get">GET</span>/sales/:id
+              </button>
+              <button class="ep-btn" data-ep="POST /stock/movements">
+                <span class="method m-post">POST</span>/stock/movements
+              </button>
+              <button class="ep-btn" data-ep="GET /stock/movements">
+                <span class="method m-get">GET</span>/stock/movements
+              </button>
+            </div>
+
+            <div class="api-group spot-card" style="grid-column: 1 / -1">
+              <div class="api-group-head">
+                <span
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <line x1="18" y1="20" x2="18" y2="10" />
+                    <line x1="12" y1="20" x2="12" y2="4" />
+                    <line x1="6" y1="20" x2="6" y2="14" /></svg></span
+                >Reports &amp; System
+              </div>
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(2, 1fr);
+                  gap: 4px;
+                "
+              >
+                <button class="ep-btn" data-ep="GET /reports/low-stock">
+                  <span class="method m-get">GET</span>/reports/low-stock
+                </button>
+                <button class="ep-btn" data-ep="GET /reports/sales-summary">
+                  <span class="method m-get">GET</span>/reports/sales-summary
+                </button>
+                <button class="ep-btn" data-ep="GET /reports/top-products">
+                  <span class="method m-get">GET</span>/reports/top-products
+                </button>
+                <button class="ep-btn" data-ep="GET /health">
+                  <span class="method m-get">GET</span>/health
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="api-inspector" id="apiInspector">
+            <div class="insp-head">
+              <span class="insp-path" id="inspPath">POST /sales</span>
+              <span class="insp-auth" id="inspAuth">x-api-key required</span>
+            </div>
+            <div class="insp-body" id="inspBody">
+              <p class="insp-note" id="inspNote"></p>
+              <div class="insp-block-lbl">Request</div>
+              <pre class="insp-pre" id="inspReq"></pre>
+              <div class="insp-block-lbl">Response</div>
+              <pre class="insp-pre" id="inspRes"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tech Stack -->
+    <section class="section" style="padding-top: 24px">
+      <div class="container">
+        <div class="section-head center reveal">
+          <div class="eyebrow">Tech Stack</div>
+          <h2>
+            Modern, type-safe,
+            <span class="accent">TypeScript everywhere.</span>
+          </h2>
+        </div>
+        <div class="stack-grid stagger">
+          <div class="stack-chip spot-card">
+            Node.js 26<small>LTS runtime</small>
+          </div>
+          <div class="stack-chip spot-card">
+            TypeScript<small>strict mode</small>
+          </div>
+          <div class="stack-chip spot-card">Fastify<small>REST API</small></div>
+          <div class="stack-chip spot-card">
+            PostgreSQL 16<small>database</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Drizzle ORM<small>migrations &amp; SQL</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Zod v4<small>validation</small>
+          </div>
+          <div class="stack-chip spot-card">
+            MCP SDK<small>stdio transport</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Vitest + node:test<small>16 tests</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Docker<small>Compose (db+api)</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Swagger<small>/docs OpenAPI</small>
+          </div>
+          <div class="stack-chip spot-card">
+            GitHub Actions<small>CI workflow</small>
+          </div>
+          <div class="stack-chip spot-card">
+            Faker<small>synthetic seed</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quickstart -->
+    <section class="section" id="start">
+      <div class="container">
+        <div class="section-head center reveal">
+          <div class="eyebrow">Get started</div>
+          <h2>Up and running <span class="accent">in one minute.</span></h2>
+          <p class="lede">
+            Start PostgreSQL and the Fastify API in Docker, seed fake demo data,
+            and run all 16 automated tests.
+          </p>
+        </div>
+
+        <div class="qs-wrap reveal">
+          <div class="code-card">
+            <div class="code-head">
+              <span class="dots"><span></span><span></span><span></span></span>
+              <span>PowerShell · D:\shop-stock-project</span>
+              <button class="copy-btn" data-copy="qsCode">Copy</button>
+            </div>
+            <div class="code-body">
+              <pre
+                id="qsCode"
+                style="margin: 0"
+              ><span class="com"># 1. Copy environment template (only on a fresh clone)</span>
+<span class="fn">cp</span> .env.example .env
+
+<span class="com"># 2. Start PostgreSQL 16 + Fastify API (runs migrations automatically)</span>
+<span class="fn">docker compose</span> up -d
+
+<span class="com"># 3. Seed fake shop data + SHA-256 hashed API key, and run 7 API tests</span>
+<span class="kw">cd</span> api && <span class="fn">npm</span> run seed && <span class="fn">npm</span> test
+
+<span class="com"># 4. Build MCP server &amp; run 9 mocked MCP tests</span>
+<span class="kw">cd</span> ..\mcp && <span class="fn">npm</span> run build && <span class="fn">npm</span> test
+
+<span class="com"># 5. Open Swagger in Chrome: http://127.0.0.1:3000/docs</span>
+<span class="com">#    Click "Authorize" and paste your API_KEY from .env</span></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Team & Credits -->
+    <section class="section" style="padding-top: 20px">
+      <div class="container">
+        <div class="section-head center reveal">
+          <div class="eyebrow">Built by</div>
+          <h2>Two interns. <span class="accent">One clean system.</span></h2>
+        </div>
+
+        <div class="team-grid stagger">
+          <div class="team-card spot-card">
+            <div class="team-avatar">EK</div>
+            <div>
+              <div class="team-name">Elias Ketema</div>
+              <div class="team-role">
+                PostgreSQL · Drizzle · Fastify API · Tests
+              </div>
+            </div>
+          </div>
+          <div class="team-card spot-card">
+            <div class="team-avatar">DS</div>
+            <div>
+              <div class="team-name">Dawit Sisay</div>
+              <div class="team-role">MCP Server · Tools · Docs · Demos</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="doxa-credit reveal">
+          A <b>Doxa Labs / Doxa Innovations</b> internship project (Option 2:
+          Shop Stock &amp; Sales).<br />
+          All demo data is generated synthetically with
+          <code>@faker-js/faker</code>. No real customer data, no live payments,
+          and no secrets in Git.
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="footer-inner">
+        <p>
+          © 2026 Elias Ketema &amp; Dawit Sisay · Doxa Labs · MIT License · Shop
+          Stock &amp; Sales
+        </p>
+        <div class="footer-links">
+          <a href="#architecture">Architecture</a>
+          <a href="#tools">MCP Tools</a>
+          <a href="#api">REST API</a>
+          <a href="#start">Quickstart</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const prefersReduced = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches;
+
+        // 1. Sticky Nav, Scroll Progress & Mobile Drawer
+        const nav = document.getElementById("nav");
+        const scrollProgress = document.getElementById("scrollProgress");
+        const menuToggle = document.getElementById("menuToggle");
+        const mobileDrawer = document.getElementById("mobileDrawer");
+
+        const onScroll = () => {
+          const y = window.scrollY;
+          nav.classList.toggle("scrolled", y > 18);
+          const max =
+            document.documentElement.scrollHeight - window.innerHeight;
+          if (scrollProgress && max > 0) {
+            scrollProgress.style.width = `${Math.min(100, (y / max) * 100)}%`;
+          }
+        };
+        window.addEventListener("scroll", onScroll, { passive: true });
+        onScroll();
+
+        menuToggle?.addEventListener("click", () => {
+          const open = mobileDrawer.classList.toggle("open");
+          menuToggle.setAttribute("aria-expanded", String(open));
+        });
+        mobileDrawer?.querySelectorAll("a").forEach((a) => {
+          a.addEventListener("click", () => {
+            mobileDrawer.classList.remove("open");
+            menuToggle.setAttribute("aria-expanded", "false");
+          });
+        });
+
+        // 2. Scroll Reveals & Stagger
+        document.querySelectorAll(".stagger").forEach((container) => {
+          [...container.children].forEach((child, idx) => {
+            child.style.setProperty("--stagger-delay", `${idx * 60}ms`);
+          });
+        });
+
+        const io = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((e) => {
+              if (e.isIntersecting) {
+                e.target.classList.add("in");
+                io.unobserve(e.target);
+              }
+            });
+          },
+          { threshold: 0.1, rootMargin: "0px 0px -30px 0px" },
+        );
+        document
+          .querySelectorAll(".reveal, .stagger")
+          .forEach((el) => io.observe(el));
+
+        // 3. Stat Counter Roll-Up
+        const statsGrid = document.getElementById("statsGrid");
+        if (statsGrid && !prefersReduced) {
+          const countIO = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                countIO.unobserve(entry.target);
+                entry.target.querySelectorAll("[data-count]").forEach((el) => {
+                  const target = Number(el.dataset.count);
+                  const suffix = el.dataset.suffix || "";
+                  const duration = 900;
+                  const start = performance.now();
+                  const tick = (now) => {
+                    const t = Math.min(1, (now - start) / duration);
+                    const eased = 1 - Math.pow(1 - t, 3);
+                    const val = Math.round(target * eased);
+                    el.innerHTML = suffix
+                      ? `${val}<span>${suffix}</span>`
+                      : String(val);
+                    if (t < 1) requestAnimationFrame(tick);
+                  };
+                  requestAnimationFrame(tick);
+                });
+              });
+            },
+            { threshold: 0.35 },
+          );
+          countIO.observe(statsGrid);
+        }
+
+        // 4. Cursor Spotlight
+        if (!prefersReduced) {
+          document.querySelectorAll(".spot-card").forEach((card) => {
+            card.addEventListener(
+              "pointermove",
+              (e) => {
+                const rect = card.getBoundingClientRect();
+                card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+                card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+              },
+              { passive: true },
+            );
+          });
+        }
+
+        // 5. Copy Buttons
+        document.querySelectorAll("[data-copy]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const target = document.getElementById(btn.dataset.copy);
+            if (!target) return;
+            try {
+              await navigator.clipboard.writeText(target.innerText);
+              btn.textContent = "Copied";
+              btn.classList.add("copied");
+              setTimeout(() => {
+                btn.textContent = "Copy";
+                btn.classList.remove("copied");
+              }, 1800);
+            } catch {
+              btn.textContent = "Failed";
+            }
+          });
+        });
+
+        // 6. Architecture Tracer
+        const traceBtn = document.getElementById("traceBtn");
+        const traceStatus = document.getElementById("traceStatus");
+        const archCards = [...document.querySelectorAll(".arch-card")];
+        const traceMessages = [
+          "<b>Step 1/4:</b> Claude calls <code>record_sale</code> with <code>confirm: true</code>.",
+          "<b>Step 2/4:</b> MCP validates input via Zod &amp; sends <code>POST /sales</code> with <code>x-api-key</code>.",
+          "<b>Step 3/4:</b> Fastify hashes &amp; checks key in <code>api_keys</code>, looks up ETB prices, opens transaction.",
+          "<b>Step 4/4:</b> PostgreSQL runs <code>WHERE quantity &gt;= requested</code>, logs movement &amp; commits.",
+        ];
+        let traceTimer = null;
+
+        traceBtn?.addEventListener("click", () => {
+          if (traceTimer) clearInterval(traceTimer);
+          let step = 0;
+          const renderStep = () => {
+            archCards.forEach((c, i) =>
+              c.classList.toggle("active", i === step),
+            );
+            traceStatus.innerHTML = traceMessages[step];
+            step++;
+            if (step >= archCards.length) {
+              clearInterval(traceTimer);
+              traceTimer = setTimeout(() => {
+                archCards.forEach((c) => c.classList.remove("active"));
+                traceStatus.innerHTML =
+                  "Done. <b>1 atomic commit</b> — MCP never touched PostgreSQL.";
+              }, 1600);
+            }
+          };
+          renderStep();
+          traceTimer = setInterval(renderStep, 1150);
+        });
+
+        // 7. Live Inventory + MCP Sandbox (Using Our Real Seeded Products & ETB)
+        const initialProducts = () => [
+          {
+            id: 1,
+            sku: "SKU-1001",
+            name: "Roasted Coffee Beans 500g",
+            priceCents: 45000,
+            stock: 28,
+            reorder: 8,
+          },
+          {
+            id: 3,
+            sku: "SKU-1003",
+            name: "Green Tea Box (25 bags)",
+            priceCents: 18000,
+            stock: 4,
+            reorder: 6,
+          },
+          {
+            id: 5,
+            sku: "SKU-1005",
+            name: "Dark Chocolate Bar",
+            priceCents: 14000,
+            stock: 3,
+            reorder: 5,
+          },
+          {
+            id: 8,
+            sku: "SKU-1008",
+            name: "Laundry Soap Bar",
+            priceCents: 7500,
+            stock: 2,
+            reorder: 10,
+          },
+        ];
+
+        let db = initialProducts();
+        let movements = [];
+        let saleCounter = 3;
+        let movementCounter = 15;
+
+        const dbTable = document.getElementById("dbTable");
+        const auditLog = document.getElementById("auditLog");
+        const sbFeed = document.getElementById("sbFeed");
+
+        function formatEtb(cents) {
+          return `${(cents / 100).toFixed(2)} ETB`;
+        }
+
+        function renderDB(flashSkus = []) {
+          dbTable.innerHTML = db
+            .map((p) => {
+              const cls =
+                p.stock === 0 ? "out" : p.stock <= p.reorder ? "low" : "ok";
+              const flash = flashSkus.includes(p.sku) ? "flash" : "";
+              return `<div class="db-row ${flash}">
+        <span class="sku">${p.sku}</span>
+        <span class="name">${p.name}</span>
+        <span class="price">${formatEtb(p.priceCents)}</span>
+        <span class="db-qty ${cls}">${p.stock}</span>
+      </div>`;
+            })
+            .join("");
+
+          auditLog.innerHTML = movements.length
+            ? movements
+                .map(
+                  (
+                    m,
+                    idx,
+                  ) => `<div class="audit-entry ${idx < flashSkus.length ? "fresh" : ""}">
+          <span>${m.sku} · ${m.type} (${m.reason})</span>
+          <span class="${m.delta < 0 ? "neg" : "pos"}">${m.delta > 0 ? "+" + m.delta : m.delta} (after: ${m.after})</span>
+        </div>`,
+                )
+                .join("")
+            : '<div style="color:var(--dim)">No new movements yet. Confirm a sale or restock!</div>';
+        }
+
+        function appendMsg(html, cls = "") {
+          const el = document.createElement("div");
+          el.className = `sb-msg ${cls}`;
+          el.innerHTML = html;
+          sbFeed.appendChild(el);
+          sbFeed.scrollTop = sbFeed.scrollHeight;
+          return el;
+        }
+
+        document.querySelectorAll("[data-action]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const action = btn.dataset.action;
+
+            if (action === "low") {
+              appendMsg("Show me the low stock report.", "user");
+              const lows = db.filter((p) => p.stock <= p.reorder);
+              const lines = lows
+                .map(
+                  (p) =>
+                    `• [#${p.id} | ${p.sku}] ${p.name} — Only ${p.stock} left (reorder at ${p.reorder}, short by ${p.reorder - p.stock})`,
+                )
+                .join("<br>");
+              appendMsg(
+                `<div class="sb-msg-head" style="color:var(--teal)"><span>low_stock_report</span><span>GET /reports/low-stock → 200</span></div>${lines}`,
+                "tool",
+              );
+            }
+
+            if (action === "sell") {
+              appendMsg(
+                "Sell 2× Coffee Beans (#1) and 1× Dark Chocolate Bar (#5).",
+                "user",
+              );
+              const coffee = db.find((p) => p.id === 1);
+              const choco = db.find((p) => p.id === 5);
+              if (coffee.stock < 2 || choco.stock < 1) {
+                appendMsg(
+                  `<div class="sb-msg-head" style="color:var(--red)"><span>409 Conflict</span><span>Insufficient stock</span></div>Not enough stock left to complete this sale. Click <b>Reset state</b> above.`,
+                  "tool err",
+                );
+                return;
+              }
+              const totalCents = coffee.priceCents * 2 + choco.priceCents;
+              const card = appendMsg(
+                `<div class="sb-msg-head" style="color:var(--amber)"><span>record_sale · confirm=false</span><span>PREVIEW ONLY</span></div>
+          • [#1 | SKU-1001] Coffee Beans: 2 × ${formatEtb(coffee.priceCents)} = ${formatEtb(coffee.priceCents * 2)} (after: ${coffee.stock - 2})<br>
+          • [#5 | SKU-1005] Dark Chocolate: 1 × ${formatEtb(choco.priceCents)} = ${formatEtb(choco.priceCents)} (after: ${choco.stock - 1})<br>
+          • Estimated Total: <b>${formatEtb(totalCents)}</b><br>
+          <i>Nothing saved yet!</i>
+          <div class="sb-confirm-bar">
+            <button class="mini-btn">Confirm sale (confirm=true)</button>
+          </div>`,
+                "tool write",
+              );
+
+              const confirmBtn = card.querySelector(".mini-btn");
+              confirmBtn.addEventListener("click", () => {
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = "Confirmed";
+                if (coffee.stock < 2 || choco.stock < 1) {
+                  appendMsg(
+                    `<div class="sb-msg-head" style="color:var(--red)"><span>409 Conflict</span><span>Transaction rolled back</span></div>Stock changed before confirm — PostgreSQL rolled back the sale.`,
+                    "tool err",
+                  );
+                  return;
+                }
+                coffee.stock -= 2;
+                choco.stock -= 1;
+                const receiptId = saleCounter++;
+                movements.unshift(
+                  {
+                    sku: choco.sku,
+                    type: "out",
+                    reason: `Sale #${receiptId}`,
+                    delta: -1,
+                    after: choco.stock,
+                  },
+                  {
+                    sku: coffee.sku,
+                    type: "out",
+                    reason: `Sale #${receiptId}`,
+                    delta: -2,
+                    after: coffee.stock,
+                  },
+                );
+                renderDB([coffee.sku, choco.sku]);
+
+                appendMsg(
+                  `<div class="sb-msg-head" style="color:var(--green)"><span>record_sale · confirm=true</span><span>POST /sales → 201 Created</span></div>
+            ✅ Sale Recorded! (Receipt #${receiptId}) · Total: <b>${formatEtb(totalCents)}</b>. Stock &amp; stock_movements updated atomically.`,
+                  "tool",
+                );
+              });
+            }
+
+            if (action === "oversell") {
+              appendMsg("Sell 10× SKU-1003 (Green Tea Box).", "user");
+              const tea = db.find((p) => p.id === 3);
+              if (tea.stock < 10) {
+                appendMsg(
+                  `<div class="sb-msg-head" style="color:var(--red)"><span>409 Conflict</span><span>POST /sales blocked</span></div>
+            Insufficient stock for "Green Tea Box (25 bags)" (SKU-1003): requested <b>10</b>, available <b>${tea.stock}</b>. Database untouched.`,
+                  "tool err",
+                );
+              } else {
+                tea.stock -= 10;
+                const receiptId = saleCounter++;
+                movements.unshift({
+                  sku: tea.sku,
+                  type: "out",
+                  reason: `Sale #${receiptId}`,
+                  delta: -10,
+                  after: tea.stock,
+                });
+                renderDB([tea.sku]);
+                appendMsg(
+                  `<div class="sb-msg-head" style="color:var(--green)"><span>record_sale · confirm=true</span><span>201 Created</span></div>Sold 10× Green Tea Box.`,
+                  "tool",
+                );
+              }
+            }
+
+            if (action === "restock") {
+              appendMsg("Restock +10 units of Laundry Soap Bar (#8).", "user");
+              const soap = db.find((p) => p.id === 8);
+              const card = appendMsg(
+                `<div class="sb-msg-head" style="color:var(--amber)"><span>restock_product · confirm=false</span><span>PREVIEW ONLY</span></div>
+          • [#8 | SKU-1008] Laundry Soap Bar: ${soap.stock} → <b>${soap.stock + 10}</b> units<br>
+          <i>Nothing saved yet!</i>
+          <div class="sb-confirm-bar"><button class="mini-btn">Confirm restock (confirm=true)</button></div>`,
+                "tool write",
+              );
+              const btnConfirm = card.querySelector(".mini-btn");
+              btnConfirm.addEventListener("click", () => {
+                btnConfirm.disabled = true;
+                btnConfirm.textContent = "Confirmed";
+                soap.stock += 10;
+                const movId = movementCounter++;
+                movements.unshift({
+                  sku: soap.sku,
+                  type: "in",
+                  reason: "Supplier delivery restock",
+                  delta: 10,
+                  after: soap.stock,
+                });
+                renderDB([soap.sku]);
+                appendMsg(
+                  `<div class="sb-msg-head" style="color:var(--green)"><span>restock_product · confirm=true</span><span>POST /stock/movements → 201</span></div>✅ Restock Saved! (Movement #${movId}) · New stock: ${soap.stock} units.`,
+                  "tool",
+                );
+              });
+            }
+          });
+        });
+
+        document.getElementById("sbReset")?.addEventListener("click", () => {
+          db = initialProducts();
+          movements = [];
+          saleCounter = 3;
+          movementCounter = 15;
+          renderDB();
+          sbFeed.innerHTML =
+            '<div class="sb-msg">State reset. Click any action above to test Preview → Confirm, audit logging, and negative-stock blocking.</div>';
+        });
+        renderDB();
+
+        // 8. Filterable MCP Tools
+        const filterPills = document.querySelectorAll(".filter-pill");
+        const toolCards = document.querySelectorAll(".tool-card");
+        filterPills.forEach((pill) => {
+          pill.addEventListener("click", () => {
+            filterPills.forEach((p) => p.classList.remove("active"));
+            pill.classList.add("active");
+            const f = pill.dataset.filter;
+            toolCards.forEach((card) => {
+              const show = f === "all" || card.dataset.kind === f;
+              card.classList.toggle("hidden", !show);
+              if (show && !prefersReduced) {
+                card.classList.remove("filter-in");
+                void card.offsetWidth;
+                card.classList.add("filter-in");
+              }
+            });
+          });
+        });
+
+        // 9. Interactive API Inspector (Matching Our Exact 6 Route Files + /health)
+        const apiSpecs = {
+          "GET /products": {
+            auth: "x-api-key required",
+            note: "Lists shop products with category & supplier names, search, lowStock filter, and pagination.",
+            req: "GET /products?search=coffee&page=1&limit=20\nx-api-key: <API_KEY>",
+            res: '200 OK\n{\n  "data": [{ "id": 1, "sku": "SKU-1001", "name": "Roasted Coffee Beans 500g", "priceCents": 45000, "quantity": 28, "isLowStock": false }],\n  "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }\n}',
+          },
+          "GET /products/:id": {
+            auth: "x-api-key required",
+            note: "Fetches a single product with joined category/supplier names, or returns 404 NotFound.",
+            req: "GET /products/1\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "id": 1, "sku": "SKU-1001", "name": "Roasted Coffee Beans 500g", "priceCents": 45000, "quantity": 28, "reorderLevel": 8 }',
+          },
+          "POST /products": {
+            auth: "x-api-key required",
+            note: 'Creates a new product (checks duplicate SKU → 409) and logs an initial "in" stock movement if quantity > 0.',
+            req: '{\n  "sku": "SKU-1011",\n  "name": "Sparkling Water 500ml",\n  "categoryId": 1,\n  "supplierId": 1,\n  "priceCents": 4500,\n  "quantity": 24,\n  "reorderLevel": 6\n}',
+            res: '201 Created\n{ "id": 11, "sku": "SKU-1011", "quantity": 24, "isLowStock": false }',
+          },
+          "PATCH /products/:id": {
+            auth: "x-api-key required",
+            note: "Updates price, name, reorder level, or active status. Quantity cannot be edited here — stock changes must use /stock/movements or /sales.",
+            req: '{ "priceCents": 46000, "reorderLevel": 10 }',
+            res: '200 OK\n{ "id": 1, "priceCents": 46000, "reorderLevel": 10 }',
+          },
+          "GET /categories": {
+            auth: "x-api-key required",
+            note: "Lists product categories with pagination.",
+            req: "GET /categories?page=1&limit=20\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "data": [{ "id": 1, "name": "Beverages" }, { "id": 2, "name": "Snacks" }], "pagination": { "total": 4 } }',
+          },
+          "POST /categories": {
+            auth: "x-api-key required",
+            note: "Creates a new category; returns 409 Conflict if the category name already exists.",
+            req: '{ "name": "Dairy" }',
+            res: '201 Created\n{ "id": 5, "name": "Dairy", "createdAt": "2026-12-01T10:00:00.000Z" }',
+          },
+          "GET /suppliers": {
+            auth: "x-api-key required",
+            note: "Lists suppliers with optional name search and pagination.",
+            req: "GET /suppliers?page=1&limit=20\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "data": [{ "id": 1, "name": "Borer-Kris - Veum", "email": "supplier1@example.test" }] }',
+          },
+          "POST /suppliers": {
+            auth: "x-api-key required",
+            note: "Adds a new supplier; validates email with Zod and rejects duplicate email with 409 Conflict.",
+            req: '{ "name": "Addis Wholesale", "phone": "+251911000000", "email": "addis@example.test" }',
+            res: '201 Created\n{ "id": 5, "name": "Addis Wholesale" }',
+          },
+          "PATCH /suppliers/:id": {
+            auth: "x-api-key required",
+            note: "Updates supplier name, phone, or email (checks email conflicts).",
+            req: '{ "phone": "+251922000000" }',
+            res: '200 OK\n{ "id": 1, "phone": "+251922000000" }',
+          },
+          "POST /sales": {
+            auth: "x-api-key required",
+            note: 'Records a sale atomically inside PostgreSQL. Looks up official priceCents, enforces WHERE quantity >= requested (blocks negative stock with 409), saves sales + sale_items + "out" stock_movements.',
+            req: '{\n  "notes": "Morning counter sale",\n  "items": [\n    { "productId": 1, "quantity": 2 },\n    { "productId": 5, "quantity": 1 }\n  ]\n}',
+            res: '201 Created (or 409 Conflict if insufficient stock)\n{\n  "id": 3,\n  "totalCents": 104000,\n  "items": [{ "productSku": "SKU-1001", "quantity": 2, "unitPriceCents": 45000, "lineTotalCents": 90000 }]\n}',
+          },
+          "GET /sales": {
+            auth: "x-api-key required",
+            note: "Lists sales receipts newest first with pagination.",
+            req: "GET /sales?page=1&limit=20\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "data": [{ "id": 1, "totalCents": 107500, "notes": "Walk-in morning customer" }], "pagination": { "total": 2 } }',
+          },
+          "GET /sales/:id": {
+            auth: "x-api-key required",
+            note: "Returns a single sale receipt and all purchased line items with unit prices.",
+            req: "GET /sales/1\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "id": 1, "totalCents": 107500, "items": [{ "productName": "Roasted Coffee Beans 500g", "quantity": 2 }] }',
+          },
+          "POST /stock/movements": {
+            auth: "x-api-key required",
+            note: 'Restocks a product (movementType="in", positive quantityChange) or adjusts stock ("adjustment"), updating quantity and logging atomically. Blocks adjustments that push stock < 0.',
+            req: '{\n  "productId": 8,\n  "movementType": "in",\n  "quantityChange": 15,\n  "reason": "Supplier delivery restock"\n}',
+            res: '201 Created\n{ "id": 15, "productSku": "SKU-1008", "movementType": "in", "quantityChange": 15, "quantityAfter": 17 }',
+          },
+          "GET /stock/movements": {
+            auth: "x-api-key required",
+            note: "Append-only audit log of every stock movement (in, out, adjustment), filterable by productId or movementType.",
+            req: "GET /stock/movements?productId=1&page=1\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "data": [{ "id": 11, "movementType": "out", "quantityChange": -2, "quantityAfter": 28, "reason": "Sale #1" }] }',
+          },
+          "GET /reports/low-stock": {
+            auth: "x-api-key required",
+            note: "Lists active products where quantity <= reorderLevel, sorted most urgent first with shortfall and supplier phone.",
+            req: "GET /reports/low-stock\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "totalLowStock": 3, "items": [{ "sku": "SKU-1008", "name": "Laundry Soap Bar", "quantity": 2, "reorderLevel": 10, "shortfall": 8 }] }',
+          },
+          "GET /reports/sales-summary": {
+            auth: "x-api-key required",
+            note: "Aggregates total sales count, total revenue (in cents), units sold, and daily UTC breakdown for the last N days.",
+            req: "GET /reports/sales-summary?days=30\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "days": 30, "totalSalesCount": 2, "totalRevenueCents": 181000, "totalUnitsSold": 14, "daily": [...] }',
+          },
+          "GET /reports/top-products": {
+            auth: "x-api-key required",
+            note: "Ranks best-selling products by total units sold and revenue over the last N days.",
+            req: "GET /reports/top-products?limit=5&days=30\nx-api-key: <API_KEY>",
+            res: '200 OK\n{ "days": 30, "products": [{ "productId": 2, "sku": "SKU-1002", "name": "Bottled Mineral Water 1L", "unitsSold": 5, "revenueCents": 17500 }] }',
+          },
+          "GET /health": {
+            auth: "public · no key",
+            note: "Public liveness endpoint verifying the Fastify server is up.",
+            req: "GET /health",
+            res: '200 OK\n{ "status": "ok", "service": "shop-stock-sales-api" }',
+          },
+        };
+
+        const inspPath = document.getElementById("inspPath");
+        const inspAuth = document.getElementById("inspAuth");
+        const inspNote = document.getElementById("inspNote");
+        const inspReq = document.getElementById("inspReq");
+        const inspRes = document.getElementById("inspRes");
+        const inspBody = document.getElementById("inspBody");
+
+        function selectEndpoint(key, animate = true) {
+          const spec = apiSpecs[key];
+          if (!spec) return;
+          document
+            .querySelectorAll(".ep-btn")
+            .forEach((b) => b.classList.toggle("active", b.dataset.ep === key));
+          inspPath.textContent = key;
+          inspAuth.textContent = spec.auth;
+          inspNote.textContent = spec.note;
+          inspReq.textContent = spec.req;
+          inspRes.textContent = spec.res;
+
+          if (animate && !prefersReduced && inspBody) {
+            inspBody.classList.remove("swap");
+            void inspBody.offsetWidth;
+            inspBody.classList.add("swap");
+          }
+        }
+
+        document.querySelectorAll(".ep-btn").forEach((btn) => {
+          btn.addEventListener("click", () =>
+            selectEndpoint(btn.dataset.ep, true),
+          );
+        });
+        selectEndpoint("POST /sales", false);
+      })();
+    </script>
+  </body>
+</html>
